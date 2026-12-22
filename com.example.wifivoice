@@ -1,0 +1,103 @@
+package com.example.wifivoice
+
+class NativeVoiceEngine {
+    private var handle: Long = 0L
+
+    val isRunning: Boolean
+        get() = handle != 0L
+
+    fun start(
+        localPort: Int,
+        peerIp: String,
+        peerPort: Int,
+        sessionKey32: ByteArray
+    ): Boolean {
+        require(sessionKey32.size == 32) { "La clave AEAD debe medir 32 bytes" }
+        if (handle != 0L) return true
+        handle = nativeStart(localPort, peerIp, peerPort, sessionKey32)
+        return handle != 0L
+    }
+
+    fun stop() {
+        val current = handle
+        if (current != 0L) {
+            handle = 0L
+            nativeStop(current)
+        }
+    }
+
+    private external fun nativeStart(
+        localPort: Int,
+        peerIp: String,
+        peerPort: Int,
+        keyBytes: ByteArray
+    ): Long
+
+    private external fun nativeStop(handle: Long)
+
+    companion object {
+        init {
+            System.loadLibrary("wifi_voice")
+        }
+    }
+}
+package com.example.wifivoice
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+
+class CallActivity : ComponentActivity() {
+    private val voiceEngine = NativeVoiceEngine()
+    private lateinit var audioManager: AudioManager
+
+    private val micPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                startWifiCall()
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+        val hasMic = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasMic) {
+            startWifiCall()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun startWifiCall() {
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        // Sustituye esta clave de prueba por una derivada con X25519 por sesión
+        val key = ByteArray(32) { index -> (index + 1).toByte() }
+        voiceEngine.start(
+            localPort = 45000,
+            peerIp = "192.168.1.50",
+            peerPort = 45000,
+            sessionKey32 = key
+        )
+    }
+
+    private fun endWifiCall() {
+        voiceEngine.stop()
+        audioManager.mode = AudioManager.MODE_NORMAL
+    }
+
+    override fun onDestroy() {
+        endWifiCall()
+        super.onDestroy()
+    }
+}
