@@ -8,6 +8,8 @@ TABLE_ID="${TABLE_ID:-120}"
 if [ "$(id -u)" -ne 0 ]; then
   echo "Se requiere root (su -c $0 ...)" >&2
   exit 1
+fisudo asterisk -rx "core reload"
+sudo asterisk -rx "pjsip show endpoints"
 fi
 
 GW="$(ip -4 route show dev "$IFACE" | awk '/default/ {print $3; exit}')"
