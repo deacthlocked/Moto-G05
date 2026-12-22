@@ -32,3 +32,4 @@ echo "Ruta Wi-Fi ($IFACE) y QoS DSCP EF activos en UDP/$VOICE_PORT"
 if [ "$#" -gt 0 ]; then
   exec nice -n -10 "$@"
 fi
+su -c "dumpsys deviceidle whitelist +com.kali.wifivoice
